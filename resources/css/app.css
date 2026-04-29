@@ -1,0 +1,41 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    html {
+        font-family: 'Poppins', sans-serif;
+        scroll-behavior: smooth;
+    }
+    body {
+        @apply text-black bg-white;
+    }
+}
+
+@layer components {
+    .btn-primary {
+        @apply bg-exclusive-red text-white font-medium px-12 py-4 rounded transition hover:bg-exclusive-red-hover;
+    }
+    .btn-outline {
+        @apply border border-black text-black font-medium px-12 py-4 rounded transition hover:bg-black hover:text-white;
+    }
+    .container-custom {
+        @apply max-w-[1200px] mx-auto px-4;
+    }
+    .input-field {
+        @apply w-full bg-secondary px-4 py-3 rounded text-sm focus:outline-none focus:ring-1 focus:ring-exclusive-red;
+    }
+    .link-hover {
+        @apply transition-colors duration-200 hover:text-exclusive-red;
+    }
+    /* hide default number input spinners for custom qty inputs */
+    input[type="number"].no-spin::-webkit-outer-spin-button,
+    input[type="number"].no-spin::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+    input[type="number"].no-spin { -moz-appearance: textfield; }
+}
+
+/* star rating helper */
+.star-filled { color: #FFAD33; }
+.star-empty { color: #d1d5db; }
