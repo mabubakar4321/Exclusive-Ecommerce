@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PaymentMethod;
+use App\Models\PaymentMethodType;
 use App\Models\Product;
 use App\Services\CartService;
 use Illuminate\Http\Request;
@@ -36,12 +38,26 @@ class CheckoutController extends Controller
             })
             ->get();
 
+        // Active deposit-allowed payment methods + their type behavior flags
+        $paymentMethods = PaymentMethod::query()
+            ->where('is_active', true)
+            ->where('allowed_for_deposit', true)
+            ->orderBy('id')
+            ->get();
+
+        $paymentTypes = PaymentMethodType::query()
+            ->whereIn('code', $paymentMethods->pluck('type')->unique()->filter()->all())
+            ->get()
+            ->keyBy('code');
+
         return view('frontend.pages.checkout', [
             'items'            => $items,
             'subtotal'         => $this->cart->subtotal(),
             'shipping'         => 0,
             'total'            => $this->cart->subtotal(),
             'assignedCoupons'  => $assignedCoupons,
+            'paymentMethods'   => $paymentMethods,
+            'paymentTypes'     => $paymentTypes,
         ]);
     }
 
@@ -53,17 +69,35 @@ class CheckoutController extends Controller
         }
 
         $data = $request->validate([
-            'full_name'      => ['required', 'string', 'max:150'],
-            'street_address' => ['required', 'string', 'max:255'],
-            'apartment'      => ['nullable', 'string', 'max:255'],
-            'town_city'      => ['required', 'string', 'max:120'],
-            'postal_code'    => ['nullable', 'string', 'max:20'],
-            'phone'          => ['required', 'string', 'max:30'],
-            'email'          => ['required', 'email', 'max:180'],
-            'payment_method' => ['required', 'in:cod'],
-            'coupon_code'    => ['nullable', 'string', 'max:40'],
-            'notes'          => ['nullable', 'string', 'max:1000'],
+            'full_name'         => ['required', 'string', 'max:150'],
+            'street_address'    => ['required', 'string', 'max:255'],
+            'apartment'         => ['nullable', 'string', 'max:255'],
+            'town_city'         => ['required', 'string', 'max:120'],
+            'postal_code'       => ['nullable', 'string', 'max:20'],
+            'phone'             => ['required', 'string', 'max:30'],
+            'email'             => ['required', 'email', 'max:180'],
+            'payment_type'      => ['required', 'in:cod,online'],
+            'payment_method_id' => ['nullable', 'required_if:payment_type,online', 'integer', 'exists:payment_methods,id'],
+            'sender_name'       => ['nullable', 'required_if:payment_type,online', 'string', 'max:150'],
+            'sender_phone'      => ['nullable', 'required_if:payment_type,online', 'string', 'max:30'],
+            'payment_reference' => ['nullable', 'required_if:payment_type,online', 'string', 'max:120'],
+            'payment_proof'     => ['nullable', 'required_if:payment_type,online', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:4096'],
+            'coupon_code'       => ['nullable', 'string', 'max:40'],
+            'notes'             => ['nullable', 'string', 'max:1000'],
         ]);
+
+        // Resolve the payment method (only for online payments)
+        $paymentMethod = null;
+        if ($data['payment_type'] === 'online') {
+            $paymentMethod = PaymentMethod::where('id', $data['payment_method_id'])
+                ->where('is_active', true)
+                ->where('allowed_for_deposit', true)
+                ->first();
+
+            if (!$paymentMethod) {
+                return back()->withInput()->with('error', 'The selected payment method is not available. Please pick another.');
+            }
+        }
 
         $nameParts = preg_split('/\s+/', trim($data['full_name']), 2);
         $firstName = $nameParts[0] ?? $data['full_name'];
@@ -94,29 +128,42 @@ class CheckoutController extends Controller
 
         $total = max(0, $subtotal + $shipping - $discount);
 
+        // Store the proof file (only for online payments) BEFORE the transaction so a write failure aborts cleanly
+        $proofPath = null;
+        if ($data['payment_type'] === 'online' && $request->hasFile('payment_proof')) {
+            $proofPath = $request->file('payment_proof')->store('payment-proofs', 'public');
+        }
+
         try {
-            $order = DB::transaction(function () use ($data, $firstName, $lastName, $items, $subtotal, $shipping, $discount, $total, $appliedCoupon) {
+            $order = DB::transaction(function () use ($data, $firstName, $lastName, $items, $subtotal, $shipping, $discount, $total, $appliedCoupon, $paymentMethod, $proofPath) {
+                $isCod = $data['payment_type'] === 'cod';
+
                 $order = Order::create([
-                    'order_number'   => 'ORD-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6)),
-                    'user_id'        => auth()->id(),
-                    'first_name'     => $firstName,
-                    'last_name'      => $lastName,
-                    'company_name'   => null,
-                    'email'          => $data['email'],
-                    'phone'          => $data['phone'],
-                    'street_address' => $data['street_address'],
-                    'apartment'      => $data['apartment']   ?? null,
-                    'town_city'      => $data['town_city'],
-                    'postal_code'    => $data['postal_code'] ?? null,
-                    'subtotal'       => $subtotal,
-                    'shipping'       => $shipping,
-                    'discount'       => $discount,
-                    'total'          => $total,
-                    'payment_method' => $data['payment_method'],
-                    'payment_status' => 'pending',
-                    'status'         => 'pending',
-                    'coupon_code'    => $appliedCoupon,
-                    'notes'          => $data['notes']       ?? null,
+                    'order_number'      => 'ORD-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6)),
+                    'user_id'           => auth()->id(),
+                    'first_name'        => $firstName,
+                    'last_name'         => $lastName,
+                    'company_name'      => null,
+                    'email'             => $data['email'],
+                    'phone'             => $data['phone'],
+                    'street_address'    => $data['street_address'],
+                    'apartment'         => $data['apartment']   ?? null,
+                    'town_city'         => $data['town_city'],
+                    'postal_code'       => $data['postal_code'] ?? null,
+                    'subtotal'          => $subtotal,
+                    'shipping'          => $shipping,
+                    'discount'          => $discount,
+                    'total'             => $total,
+                    'payment_method'    => $isCod ? 'cod' : $paymentMethod->code,
+                    'payment_method_id' => $isCod ? null : $paymentMethod->id,
+                    'payment_reference' => $isCod ? null : ($data['payment_reference'] ?? null),
+                    'payment_proof'     => $isCod ? null : $proofPath,
+                    'sender_name'       => $isCod ? null : ($data['sender_name']  ?? null),
+                    'sender_phone'      => $isCod ? null : ($data['sender_phone'] ?? null),
+                    'payment_status'    => 'pending',
+                    'status'            => 'pending',
+                    'coupon_code'       => $appliedCoupon,
+                    'notes'             => $data['notes']       ?? null,
                 ]);
 
                 foreach ($items as $row) {
@@ -144,7 +191,7 @@ class CheckoutController extends Controller
 
         $this->cart->clear();
 
-        return redirect()->route('checkout.success', $order->order_number);
+        return redirect()->route('account.dashboard')->with('success', 'Order placed successfully! Check your order details in My Account.');
     }
 
     public function success(string $orderNumber)

@@ -15,7 +15,10 @@ class Order extends Model
         'subtotal', 'shipping', 'discount', 'total',
         'amount_paid', 'payment_reference', 'payment_note',
         'paid_at', 'delivered_at', 'verified_at', 'cancelled_at',
-        'payment_method', 'payment_status', 'status', 'coupon_code', 'notes',
+        'payment_method', 'payment_method_id', 'payment_proof',
+        'sender_name', 'sender_phone',
+        'payment_status', 'status', 'approval_status', 'approved_at', 'rejection_reason',
+        'coupon_code', 'notes',
     ];
 
     protected $casts = [
@@ -28,11 +31,17 @@ class Order extends Model
         'delivered_at' => 'datetime',
         'verified_at'  => 'datetime',
         'cancelled_at' => 'datetime',
+        'approved_at'  => 'datetime',
     ];
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(PaymentMethod::class);
     }
 
     public function items(): HasMany

@@ -12,7 +12,7 @@ class OrdersController extends Controller
 {
     public const STATUSES = [
         'pending'   => 'Pending',
-        'verified'  => 'Verified',
+        'verified'  => 'Processing',
         'delivered' => 'Delivered',
         'cancelled' => 'Cancelled',
     ];
@@ -60,13 +60,19 @@ class OrdersController extends Controller
         if ($data['status'] === 'cancelled') {
             return $this->cancel($order);
         }
-        if ($data['status'] === 'delivered') {
-            return back()->with('error', 'Use the Record Payment dialog to mark an order as delivered.');
-        }
 
         $update = ['status' => $data['status']];
         if ($data['status'] === 'verified') {
             $update['verified_at'] = now();
+        }
+        if ($data['status'] === 'delivered') {
+            $update['delivered_at'] = now();
+            // For COD, mark the cash as collected on delivery
+            if ($order->payment_method === 'cod') {
+                $update['payment_status'] = 'paid';
+                $update['amount_paid']    = (float) $order->total;
+                $update['paid_at']        = now();
+            }
         }
 
         $order->update($update);
@@ -127,4 +133,38 @@ class OrdersController extends Controller
 
         return back()->with('success', "Order {$order->order_number} marked delivered and payment recorded.");
     }
+
+    public function approve(Request $request, Order $order)
+    {
+        if ($order->approval_status !== 'pending') {
+            return back()->with('error', 'This order has already been ' . $order->approval_status . '.');
+        }
+
+        $order->update([
+            'approval_status' => 'approved',
+            'approved_at' => now(),
+        ]);
+
+        return back()->with('success', 'Order approved successfully.');
+    }
+
+    public function reject(Request $request, Order $order)
+    {
+        $data = $request->validate([
+            'rejection_reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        if ($order->approval_status !== 'pending') {
+            return back()->with('error', 'This order has already been ' . $order->approval_status . '.');
+        }
+
+        $order->update([
+            'approval_status' => 'rejected',
+            'rejection_reason' => $data['rejection_reason'],
+            'approved_at' => now(),
+        ]);
+
+        return back()->with('success', 'Order rejected successfully.');
+    }
+
 }

@@ -66,7 +66,7 @@
     <div class="flex items-center justify-center flex-wrap gap-3 sm:gap-4 mt-8 sm:mt-10">
         <a href="{{ route('shop') }}" class="btn-outline !py-3 sm:!py-4 !px-6 sm:!px-12 text-sm sm:text-base">Continue Shopping</a>
         @auth
-            <a href="{{ route('account', ['tab' => 'orders']) }}" class="btn-primary !py-3 sm:!py-4 !px-6 sm:!px-12 text-sm sm:text-base">View My Orders</a>
+            <a href="{{ route('account.dashboard', ['tab' => 'orders']) }}" class="btn-primary !py-3 sm:!py-4 !px-6 sm:!px-12 text-sm sm:text-base">View My Orders</a>
         @endauth
     </div>
 </section>

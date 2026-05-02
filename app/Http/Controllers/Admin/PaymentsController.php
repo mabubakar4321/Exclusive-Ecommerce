@@ -17,7 +17,12 @@ class PaymentsController extends Controller
 
     public function index(Request $request)
     {
-        $query = Order::with(['items.product', 'user'])->latest();
+        // This page only tracks Cash on Delivery orders. Online payment-method orders
+        // live in the dedicated "Payment with Card" admin section.
+        $query = Order::with(['items.product', 'user'])
+            ->where('payment_method', 'cod')
+            ->whereNull('payment_method_id')
+            ->latest();
 
         if ($request->filled('payment_status') && array_key_exists($request->query('payment_status'), self::PAYMENT_STATUSES)) {
             $query->where('payment_status', $request->query('payment_status'));

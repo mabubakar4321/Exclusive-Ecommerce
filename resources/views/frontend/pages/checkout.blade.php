@@ -22,7 +22,7 @@
         </div>
     @endif
 
-    <form action="{{ route('checkout.post') }}" method="POST" id="checkout-form">
+    <form action="{{ route('checkout.post') }}" method="POST" id="checkout-form" enctype="multipart/form-data">
         @csrf
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12 lg:gap-16">
             {{-- Billing Details --}}
@@ -153,37 +153,212 @@
                     <input type="hidden" id="appliedCouponCode" name="coupon_code" value="">
                 </div>
 
-                {{-- Payment method: COD only --}}
-                <div class="space-y-4 my-6">
+                {{-- Payment method --}}
+                <div class="space-y-3 my-6">
                     <p class="text-base font-medium">Payment Method</p>
-                    <label class="flex items-center gap-4 cursor-pointer border border-stroke rounded px-4 py-3 bg-secondary-2">
-                        <input type="radio" name="payment_method" value="cod" checked class="w-5 h-5 accent-exclusive-red">
-                        <div>
-                            <span class="text-base block">Cash on Delivery</span>
-                            <span class="text-xs text-text-2">Pay in cash when your order arrives.</span>
-                        </div>
-                    </label>
-                    @if (false)
-                        {{-- Other payment methods kept for future use --}}
-                        <label class="flex items-center justify-between cursor-pointer">
-                            <div class="flex items-center gap-4">
-                                <input type="radio" name="payment_method" value="bank" class="w-5 h-5 accent-black">
-                                <span class="text-base">Bank</span>
+
+                    {{-- Top-level choice: COD or Online --}}
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="payment-type-card relative cursor-pointer border border-stroke rounded-lg p-4 flex items-start gap-3 hover:border-exclusive-red transition">
+                            <input type="radio" name="payment_type" value="cod"
+                                   class="payment-type-radio mt-1 w-4 h-4 accent-exclusive-red" {{ old('payment_type') === 'cod' ? 'checked' : '' }}>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2">
+                                    <svg class="w-5 h-5 text-exclusive-red" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M2 7h20v10H2V7Zm10 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+                                    <span class="font-semibold text-sm">Cash on Delivery</span>
+                                </div>
+                                <p class="text-xs text-text-2 mt-1">Pay with cash when your order arrives at your door.</p>
                             </div>
                         </label>
+                        <label class="payment-type-card relative cursor-pointer border border-stroke rounded-lg p-4 flex items-start gap-3 hover:border-exclusive-red transition">
+                            <input type="radio" name="payment_type" value="online"
+                                   class="payment-type-radio mt-1 w-4 h-4 accent-exclusive-red" {{ old('payment_type', 'online') === 'online' && old('payment_type') !== 'cod' ? 'checked' : '' }}>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2">
+                                    <svg class="w-5 h-5 text-exclusive-red" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v3M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M3 7h13M21 10h-4a2 2 0 1 0 0 4h4"/></svg>
+                                    <span class="font-semibold text-sm">Payment Method</span>
+                                </div>
+                                <p class="text-xs text-text-2 mt-1">Bank, wallet, or any of our supported online options.</p>
+                            </div>
+                        </label>
+                    </div>
+
+                    {{-- COD confirmation strip --}}
+                    <div id="codConfirmStrip" class="hidden rounded-lg border border-green-200 bg-green-50 p-4">
+                        <div class="flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-full bg-green-100 text-green-600 flex items-center justify-center flex-shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="font-semibold text-sm text-green-800">Cash on Delivery selected</p>
+                                <p class="text-xs text-green-700 mt-0.5">You'll pay in cash when your order is delivered.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- Online: prompt to choose specific method --}}
+                    <div id="pmEmptyState" class="hidden border border-dashed border-stroke rounded-lg p-5 text-center">
+                        <div class="w-12 h-12 mx-auto rounded-full bg-secondary-2 flex items-center justify-center mb-3">
+                            <svg class="w-6 h-6 text-text-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v3M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M3 7h13M21 10h-4a2 2 0 1 0 0 4h4"/></svg>
+                        </div>
+                        <p class="text-sm text-text-2 mb-3">Pick a method to send your payment.</p>
+                        <button type="button" id="openPmPicker"
+                                class="inline-flex items-center gap-2 bg-black text-white px-5 py-2.5 rounded-md text-sm font-semibold hover:bg-gray-800 transition">
+                            Choose Payment Method
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>
+                        </button>
+                    </div>
+
+                    {{-- Online: confirmed summary card --}}
+                    <div id="pmSelectedSummary" class="hidden rounded-lg border border-green-200 bg-green-50 p-4">
+                        <div class="flex items-start gap-4">
+                            <img id="pmSummaryImage" src="" alt="" class="w-12 h-12 rounded-md object-cover bg-white border border-green-200">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <p id="pmSummaryName" class="font-semibold text-green-800 truncate"></p>
+                                    <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-green-100 text-green-700">Confirmed</span>
+                                </div>
+                                <p id="pmSummaryRef" class="text-xs text-green-700 mt-1"></p>
+                                <p id="pmSummarySender" class="text-xs text-green-700"></p>
+                            </div>
+                            <button type="button" id="pmChangeBtn" class="text-xs font-semibold text-exclusive-red hover:underline">Change</button>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Hidden fields populated by the modal --}}
+                <input type="hidden" name="payment_method_id" id="pmFieldMethodId" value="">
+                <input type="hidden" name="payment_reference" id="pmFieldReference" value="">
+                <input type="hidden" name="sender_name"       id="pmFieldSenderName" value="">
+                <input type="hidden" name="sender_phone"      id="pmFieldSenderPhone" value="">
+                {{-- File input lives here so it submits with the form --}}
+                <input type="file" name="payment_proof" id="pmFieldProof" accept="image/*" class="hidden">
+
+                @error('payment_method_id') <p class="text-xs text-exclusive-red mt-1">{{ $message }}</p> @enderror
+                @error('payment_reference') <p class="text-xs text-exclusive-red mt-1">{{ $message }}</p> @enderror
+                @error('sender_name')       <p class="text-xs text-exclusive-red mt-1">{{ $message }}</p> @enderror
+                @error('sender_phone')      <p class="text-xs text-exclusive-red mt-1">{{ $message }}</p> @enderror
+                @error('payment_proof')     <p class="text-xs text-exclusive-red mt-1">{{ $message }}</p> @enderror
+
+                <button type="submit" id="placeOrderBtn"
+                        class="btn-primary w-full md:w-auto !py-3 sm:!py-4 text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed"
+                        disabled>
+                    Place Order
+                </button>
+            </div>
+        </div>
+
+        {{-- ===================== Payment Method Modal (inside the form) ===================== --}}
+        <div id="pmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-6 overflow-y-auto">
+            <div class="bg-white w-full max-w-2xl rounded-xl shadow-2xl ring-1 ring-black/5 my-auto">
+                <div class="flex items-center justify-between px-6 py-4 border-b border-stroke">
+                    <div>
+                        <h2 id="pmModalTitle" class="text-lg sm:text-xl font-semibold">Choose Payment Method</h2>
+                        <p id="pmModalSubtitle" class="text-xs text-text-2 mt-1">Tap a method to continue.</p>
+                    </div>
+                    <button type="button" class="pm-close-modal text-text-2 hover:text-black" aria-label="Close">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>
+                    </button>
+                </div>
+
+                {{-- Step 1: picker grid --}}
+                <div id="pmStep1" class="p-6 max-h-[70vh] overflow-y-auto">
+                    @if($paymentMethods->isEmpty())
+                        <div class="text-center py-10 text-text-2 text-sm">
+                            No payment methods are available right now. Please contact support.
+                        </div>
+                    @else
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+                            @foreach($paymentMethods as $pm)
+                                <button type="button"
+                                        class="pm-card group relative border border-stroke rounded-lg p-4 hover:border-exclusive-red hover:shadow-md transition flex flex-col items-center text-center"
+                                        data-pm-id="{{ $pm->id }}">
+                                    @if($pm->image)
+                                        <img src="{{ asset('storage/'.$pm->image) }}" alt="{{ $pm->account_type }}" class="w-16 h-16 object-contain mb-3">
+                                    @else
+                                        <div class="w-16 h-16 rounded-md bg-secondary-2 flex items-center justify-center text-text-2 mb-3">
+                                            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v3M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M3 7h13M21 10h-4a2 2 0 1 0 0 4h4"/></svg>
+                                        </div>
+                                    @endif
+                                    <p class="text-sm font-semibold text-black">{{ $pm->account_type ?: $pm->name }}</p>
+                                    @if($pm->type === 'bank' && $pm->bank_name)
+                                        <p class="text-[11px] text-text-2 mt-0.5">{{ $pm->bank_name }}</p>
+                                    @endif
+                                </button>
+                            @endforeach
+                        </div>
                     @endif
                 </div>
 
-                @if (false)
-                    {{-- Coupon code (temporarily disabled) --}}
-                    <div class="flex gap-4 flex-wrap mb-10">
-                        <input type="text" name="coupon_code" placeholder="Coupon Code"
-                               class="flex-1 border border-black rounded px-6 py-4 text-base min-w-[200px] focus:outline-none">
-                        <button type="button" class="bg-exclusive-red text-white px-10 py-4 rounded font-medium hover:bg-exclusive-red-hover">Apply Coupon</button>
+                {{-- Step 2: details form --}}
+                <div id="pmStep2" class="hidden p-6 max-h-[70vh] overflow-y-auto">
+                    {{-- Destination details (read-only, from admin) --}}
+                    <div class="rounded-lg bg-secondary-2 border border-stroke p-4 mb-5">
+                        <div class="flex items-start gap-4">
+                            <img id="pmStep2Image" src="" alt="" class="w-12 h-12 rounded-md object-cover bg-white border border-stroke">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-xs uppercase tracking-wider text-text-2 font-semibold">Send your payment to</p>
+                                <p id="pmStep2Service" class="font-semibold text-base"></p>
+                                <div id="pmStep2Details" class="mt-1 space-y-0.5 text-sm text-black"></div>
+                                <p id="pmStep2Limits" class="text-xs text-text-2 mt-2"></p>
+                            </div>
+                        </div>
+                        {{-- Optional QR code --}}
+                        <div id="pmStep2QrWrap" class="hidden mt-4 pt-4 border-t border-stroke flex items-center gap-4">
+                            <img id="pmStep2Qr" src="" alt="QR" class="w-24 h-24 object-contain bg-white border border-stroke rounded">
+                            <p class="text-xs text-text-2">Scan this QR with your wallet app to pay.</p>
+                        </div>
                     </div>
-                @endif
 
-                <button type="submit" class="btn-primary w-full md:w-auto !py-3 sm:!py-4 text-sm sm:text-base">Place Order</button>
+                    <div class="space-y-4">
+                        {{-- Conditional reference (Till ID OR Account Number from sender) --}}
+                        <div>
+                            <label id="pmReferenceLabel" class="block text-sm font-medium mb-1">Till ID <span class="text-exclusive-red">*</span></label>
+                            <input type="text" id="pmReferenceInput" placeholder=""
+                                   class="w-full border border-stroke rounded px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-exclusive-red/30">
+                            <p id="pmReferenceHelp" class="text-xs text-text-2 mt-1"></p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-1">Your Name <span class="text-exclusive-red">*</span></label>
+                                <input type="text" id="pmSenderNameInput" placeholder="The name on your account"
+                                       class="w-full border border-stroke rounded px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-exclusive-red/30">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1">Your Phone <span class="text-exclusive-red">*</span></label>
+                                <input type="tel" id="pmSenderPhoneInput" placeholder="+92 3XX XXXXXXX"
+                                       class="w-full border border-stroke rounded px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-exclusive-red/30">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">Payment Screenshot <span class="text-exclusive-red">*</span></label>
+                            <input type="file" id="pmProofPicker" accept="image/*"
+                                   class="w-full border border-stroke rounded px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-exclusive-red/30">
+                            <p class="text-xs text-text-2 mt-1">A clear screenshot of the payment confirmation (max 4 MB).</p>
+                            <div id="pmProofPreview" class="hidden mt-3">
+                                <img id="pmProofPreviewImg" src="" alt="" class="max-h-40 rounded border border-stroke">
+                            </div>
+                        </div>
+
+                        <p id="pmStep2Error" class="hidden text-sm text-exclusive-red"></p>
+                    </div>
+                </div>
+
+                {{-- Footer --}}
+                <div class="flex items-center justify-between gap-3 px-6 py-4 border-t border-stroke">
+                    <button type="button" id="pmBackBtn" class="hidden inline-flex items-center gap-1.5 text-sm font-semibold text-text-2 hover:text-black">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6"/></svg>
+                        Back
+                    </button>
+                    <div class="ml-auto flex items-center gap-3">
+                        <button type="button" class="pm-close-modal px-5 py-2 border border-stroke rounded text-sm hover:bg-secondary-2 transition">Cancel</button>
+                        <button type="button" id="pmConfirmBtn" class="hidden bg-exclusive-red text-white px-5 py-2 rounded text-sm font-semibold hover:bg-exclusive-red-hover transition">
+                            Confirm &amp; Continue
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </form>
@@ -450,6 +625,279 @@
     couponModal.addEventListener('click', (e) => {
         if (e.target === couponModal) hideModal();
     });
+
+    /* ===================== Payment Method Modal ===================== */
+    @php
+        $pmDataForJs = [];
+        foreach ($paymentMethods as $pm) {
+            $t = $paymentTypes->get($pm->type);
+            $pmDataForJs[$pm->id] = [
+                'id'                      => $pm->id,
+                'name'                    => $pm->account_type ?: $pm->name,
+                'type'                    => $pm->type,
+                'type_label'              => $t->name ?? ucfirst((string) $pm->type),
+                'image'                   => $pm->image      ? asset('storage/'.$pm->image)      : null,
+                'qr_scanner'              => $pm->qr_scanner ? asset('storage/'.$pm->qr_scanner) : null,
+                'account_type'            => $pm->account_type,
+                'bank_name'               => $pm->bank_name,
+                'account_name'            => $pm->account_name,
+                'account_number'          => $pm->account_number,
+                'till_id'                 => $pm->till_id,
+                'minimum_deposit'         => $pm->minimum_deposit,
+                'maximum_deposit'         => $pm->maximum_deposit,
+                'requires_till_id'        => (bool) ($t->requires_till_id        ?? false),
+                'requires_account_number' => (bool) ($t->requires_account_number ?? true),
+                'requires_bank_name'      => (bool) ($t->requires_bank_name      ?? false),
+                'show_qr_scanner'         => (bool) ($t->show_qr_scanner         ?? true),
+            ];
+        }
+    @endphp
+    const PM_DATA = @json($pmDataForJs);
+
+    const pmModal           = document.getElementById('pmModal');
+    const pmStep1           = document.getElementById('pmStep1');
+    const pmStep2           = document.getElementById('pmStep2');
+    const pmModalTitle      = document.getElementById('pmModalTitle');
+    const pmModalSubtitle   = document.getElementById('pmModalSubtitle');
+    const pmBackBtn         = document.getElementById('pmBackBtn');
+    const pmConfirmBtn      = document.getElementById('pmConfirmBtn');
+    const openPmPicker      = document.getElementById('openPmPicker');
+    const pmChangeBtn       = document.getElementById('pmChangeBtn');
+    const pmEmptyState      = document.getElementById('pmEmptyState');
+    const pmSelectedSummary = document.getElementById('pmSelectedSummary');
+    const codConfirmStrip   = document.getElementById('codConfirmStrip');
+    const paymentTypeRadios = document.querySelectorAll('.payment-type-radio');
+    const placeOrderBtn     = document.getElementById('placeOrderBtn');
+
+    const pmFieldMethodId   = document.getElementById('pmFieldMethodId');
+    const pmFieldReference  = document.getElementById('pmFieldReference');
+    const pmFieldSenderName = document.getElementById('pmFieldSenderName');
+    const pmFieldSenderPhone= document.getElementById('pmFieldSenderPhone');
+    const pmFieldProof      = document.getElementById('pmFieldProof');
+
+    const pmReferenceLabel  = document.getElementById('pmReferenceLabel');
+    const pmReferenceInput  = document.getElementById('pmReferenceInput');
+    const pmReferenceHelp   = document.getElementById('pmReferenceHelp');
+    const pmSenderNameInput = document.getElementById('pmSenderNameInput');
+    const pmSenderPhoneInput= document.getElementById('pmSenderPhoneInput');
+    const pmProofPicker     = document.getElementById('pmProofPicker');
+    const pmProofPreview    = document.getElementById('pmProofPreview');
+    const pmProofPreviewImg = document.getElementById('pmProofPreviewImg');
+    const pmStep2Error      = document.getElementById('pmStep2Error');
+
+    let activePm = null;
+
+    function openPmModal()  { pmModal.classList.remove('hidden'); pmModal.classList.add('flex'); document.body.style.overflow = 'hidden'; }
+    function closePmModal() { pmModal.classList.add('hidden'); pmModal.classList.remove('flex'); document.body.style.overflow = ''; }
+
+    function showStep1() {
+        pmStep1.classList.remove('hidden');
+        pmStep2.classList.add('hidden');
+        pmBackBtn.classList.add('hidden');
+        pmConfirmBtn.classList.add('hidden');
+        pmModalTitle.textContent = 'Choose Payment Method';
+        pmModalSubtitle.textContent = 'Tap a method to continue.';
+    }
+
+    function showStep2() {
+        pmStep1.classList.add('hidden');
+        pmStep2.classList.remove('hidden');
+        pmBackBtn.classList.remove('hidden');
+        pmConfirmBtn.classList.remove('hidden');
+        pmModalTitle.textContent = 'Enter Payment Details';
+        pmModalSubtitle.textContent = 'Send the payment, then submit the proof below.';
+    }
+
+    function fmtRs(n) {
+        if (n == null || n === '') return null;
+        return 'Rs ' + Number(n).toLocaleString('en-PK');
+    }
+
+    function fillStep2(pm) {
+        document.getElementById('pmStep2Image').src = pm.image || '';
+        document.getElementById('pmStep2Service').textContent = pm.name + (pm.bank_name && pm.type === 'bank' ? ' — ' + pm.bank_name : '');
+
+        const details = document.getElementById('pmStep2Details');
+        details.innerHTML = '';
+        const row = (label, value) => {
+            if (!value) return;
+            const p = document.createElement('p');
+            p.innerHTML = '<span class="text-text-2 text-xs uppercase tracking-wider mr-2">' + label + '</span><span class="font-mono">' + value + '</span>';
+            details.appendChild(p);
+        };
+        row('Holder', pm.account_name);
+        if (pm.type === 'bank')   row('Bank',         pm.bank_name);
+        if (pm.till_id)           row('Till ID',      pm.till_id);
+        if (pm.account_number)    row('Account No.',  pm.account_number);
+
+        const limits = document.getElementById('pmStep2Limits');
+        const min = fmtRs(pm.minimum_deposit), max = fmtRs(pm.maximum_deposit);
+        limits.textContent = (min || max) ? `Limits: ${min || 'No minimum'} – ${max || 'No maximum'}` : '';
+
+        const qrWrap = document.getElementById('pmStep2QrWrap');
+        if (pm.qr_scanner && pm.show_qr_scanner) {
+            qrWrap.classList.remove('hidden');
+            document.getElementById('pmStep2Qr').src = pm.qr_scanner;
+        } else {
+            qrWrap.classList.add('hidden');
+        }
+
+        // Reference field label adapts to the selected type
+        if (pm.requires_till_id) {
+            pmReferenceLabel.innerHTML = 'Transaction ID / Till Receipt <span class="text-exclusive-red">*</span>';
+            pmReferenceInput.placeholder = 'Enter the transaction ID from your payment receipt';
+            pmReferenceHelp.textContent = 'The reference shown on your Raast / wallet confirmation.';
+        } else if (pm.type === 'crypto') {
+            pmReferenceLabel.innerHTML = 'Transaction Hash <span class="text-exclusive-red">*</span>';
+            pmReferenceInput.placeholder = 'Paste your transaction hash';
+            pmReferenceHelp.textContent = 'On-chain transaction ID from your wallet.';
+        } else {
+            pmReferenceLabel.innerHTML = 'Transaction / Reference Number <span class="text-exclusive-red">*</span>';
+            pmReferenceInput.placeholder = 'Bank/wallet reference number';
+            pmReferenceHelp.textContent = 'The reference number from your payment.';
+        }
+
+        // Restore previously entered values if user re-opens
+        pmReferenceInput.value   = pmFieldReference.value   || '';
+        pmSenderNameInput.value  = pmFieldSenderName.value  || '';
+        pmSenderPhoneInput.value = pmFieldSenderPhone.value || '';
+        pmStep2Error.classList.add('hidden');
+        pmStep2Error.textContent = '';
+    }
+
+    function showSummary(pm) {
+        pmEmptyState.classList.add('hidden');
+        pmSelectedSummary.classList.remove('hidden');
+        document.getElementById('pmSummaryImage').src = pm.image || '';
+        document.getElementById('pmSummaryName').textContent = pm.name + (pm.bank_name && pm.type === 'bank' ? ' — ' + pm.bank_name : '');
+        document.getElementById('pmSummaryRef').textContent  = 'Ref: ' + pmFieldReference.value;
+        document.getElementById('pmSummarySender').textContent = (pmFieldSenderName.value || '') + ' · ' + (pmFieldSenderPhone.value || '');
+        placeOrderBtn.disabled = false;
+    }
+
+    function resetSummary() {
+        pmEmptyState.classList.remove('hidden');
+        pmSelectedSummary.classList.add('hidden');
+        pmFieldMethodId.value = '';
+        pmFieldReference.value = '';
+        pmFieldSenderName.value = '';
+        pmFieldSenderPhone.value = '';
+        // Clearing a file input requires resetting it
+        try { pmFieldProof.value = ''; } catch (_) {}
+        placeOrderBtn.disabled = true;
+        activePm = null;
+    }
+
+    /* ---- Event wiring ---- */
+    openPmPicker?.addEventListener('click', () => { showStep1(); openPmModal(); });
+    pmChangeBtn?.addEventListener('click',  () => { showStep1(); openPmModal(); });
+
+    document.querySelectorAll('.pm-close-modal').forEach(b => b.addEventListener('click', closePmModal));
+    pmModal.addEventListener('click', e => { if (e.target === pmModal) closePmModal(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pmModal.classList.contains('hidden')) closePmModal(); });
+
+    document.querySelectorAll('.pm-card').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const id = parseInt(btn.dataset.pmId, 10);
+            const pm = PM_DATA[id];
+            if (!pm) return;
+            activePm = pm;
+            pmFieldMethodId.value = pm.id;
+            fillStep2(pm);
+            showStep2();
+        });
+    });
+
+    pmBackBtn?.addEventListener('click', () => showStep1());
+
+    pmProofPicker?.addEventListener('change', () => {
+        const f = pmProofPicker.files && pmProofPicker.files[0];
+        if (!f) { pmProofPreview.classList.add('hidden'); return; }
+        const reader = new FileReader();
+        reader.onload = e => { pmProofPreviewImg.src = e.target.result; pmProofPreview.classList.remove('hidden'); };
+        reader.readAsDataURL(f);
+    });
+
+    pmConfirmBtn?.addEventListener('click', () => {
+        const ref    = (pmReferenceInput.value || '').trim();
+        const sName  = (pmSenderNameInput.value || '').trim();
+        const sPhone = (pmSenderPhoneInput.value || '').trim();
+        const file   = pmProofPicker.files && pmProofPicker.files[0];
+
+        const errors = [];
+        if (!ref)    errors.push('Reference / transaction ID is required.');
+        if (!sName)  errors.push('Your name is required.');
+        if (!sPhone) errors.push('Your phone number is required.');
+        if (!file)   errors.push('Please attach the payment screenshot.');
+        if (file && file.size > 4 * 1024 * 1024) errors.push('Screenshot must be 4 MB or less.');
+
+        if (errors.length) {
+            pmStep2Error.textContent = errors.join(' ');
+            pmStep2Error.classList.remove('hidden');
+            return;
+        }
+
+        // Move the file into the form's hidden file input via DataTransfer
+        try {
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            pmFieldProof.files = dt.files;
+        } catch (_) {
+            // Older browsers: replace the hidden input with the modal input by moving the node
+            pmFieldProof.parentNode.replaceChild(pmProofPicker.cloneNode(true), pmFieldProof);
+        }
+
+        pmFieldReference.value   = ref;
+        pmFieldSenderName.value  = sName;
+        pmFieldSenderPhone.value = sPhone;
+
+        showSummary(activePm);
+        closePmModal();
+    });
+
+    /* ---- Top-level COD vs Online switcher ---- */
+    function applyPaymentTypeChange() {
+        const checked = document.querySelector('.payment-type-radio:checked');
+        const value   = checked ? checked.value : '';
+
+        // Visual selection ring on the parent card
+        document.querySelectorAll('.payment-type-card').forEach(card => {
+            const isChecked = card.querySelector('.payment-type-radio')?.checked;
+            card.classList.toggle('ring-2', !!isChecked);
+            card.classList.toggle('ring-exclusive-red', !!isChecked);
+            card.classList.toggle('border-exclusive-red', !!isChecked);
+        });
+
+        if (value === 'cod') {
+            // Show COD strip; hide online UI; clear any online selection
+            codConfirmStrip.classList.remove('hidden');
+            pmEmptyState.classList.add('hidden');
+            pmSelectedSummary.classList.add('hidden');
+            resetSummary();           // clears hidden online inputs
+            placeOrderBtn.disabled = false;
+        } else if (value === 'online') {
+            codConfirmStrip.classList.add('hidden');
+            // If a method was already confirmed earlier, keep the summary; otherwise show empty state
+            if (pmFieldMethodId.value) {
+                pmEmptyState.classList.add('hidden');
+                pmSelectedSummary.classList.remove('hidden');
+                placeOrderBtn.disabled = false;
+            } else {
+                pmEmptyState.classList.remove('hidden');
+                pmSelectedSummary.classList.add('hidden');
+                placeOrderBtn.disabled = true;
+            }
+        } else {
+            // Nothing chosen yet
+            codConfirmStrip.classList.add('hidden');
+            pmEmptyState.classList.add('hidden');
+            pmSelectedSummary.classList.add('hidden');
+            placeOrderBtn.disabled = true;
+        }
+    }
+
+    paymentTypeRadios.forEach(r => r.addEventListener('change', applyPaymentTypeChange));
+    applyPaymentTypeChange(); // initial state on page load
 })();
 </script>
 @endpush

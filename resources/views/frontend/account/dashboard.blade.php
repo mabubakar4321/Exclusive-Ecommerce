@@ -26,7 +26,7 @@
                 <h3 class="text-base font-medium mb-3 sm:mb-4">Manage My Account</h3>
                 <ul class="space-y-2 sm:space-y-3 ml-6 text-text-2">
                     <li>
-                        <a href="{{ route('account', ['tab' => 'profile']) }}"
+                        <a href="{{ route('account.dashboard', ['tab' => 'profile']) }}"
                            class="{{ $tab === 'profile' ? 'text-exclusive-red font-medium' : 'hover:text-exclusive-red' }}">
                             My Profile
                         </a>
@@ -37,7 +37,7 @@
                 <h3 class="text-base font-medium mb-4">My Orders</h3>
                 <ul class="space-y-3 ml-6 text-text-2">
                     <li>
-                        <a href="{{ route('account', ['tab' => 'orders']) }}"
+                        <a href="{{ route('account.dashboard', ['tab' => 'orders']) }}"
                            class="{{ $tab === 'orders' ? 'text-exclusive-red font-medium' : 'hover:text-exclusive-red' }}">
                             All Orders ({{ $orders->count() }})
                         </a>
@@ -119,11 +119,25 @@
                                         </ul>
                                         <div class="flex items-center justify-between flex-wrap gap-3 sm:gap-4 mt-4 pt-4 border-t border-stroke">
                                             <div class="text-xs text-text-2">
-                                                <p>Payment: <span class="capitalize">{{ str_replace('_', ' ', $order->payment_method) }}</span></p>
+                                                <p>Payment: <span class="capitalize">{{ $order->paymentMethod?->account_type ?? str_replace('_', ' ', $order->payment_method) }}</span></p>
                                                 <p>Shipping to: {{ $order->town_city }}</p>
+                                                @if($order->approval_status)
+                                                    <p>Approval: 
+                                                        @if($order->approval_status === 'approved')
+                                                            <span class="text-green-600 font-semibold">✓ Approved</span>
+                                                        @elseif($order->approval_status === 'rejected')
+                                                            <span class="text-red-600 font-semibold">✗ Rejected</span>
+                                                            @if($order->rejection_reason)
+                                                                <br><span class="text-red-500">Reason: {{ $order->rejection_reason }}</span>
+                                                            @endif
+                                                        @else
+                                                            <span class="text-orange-600 font-semibold">⏳ Pending</span>
+                                                        @endif
+                                                    </p>
+                                                @endif
                                             </div>
                                             <div class="flex items-center gap-3 sm:gap-6 flex-wrap">
-                                                @if($order->status === 'pending')
+                                                @if($order->status === 'pending' && $order->approval_status === 'pending')
                                                     <form action="{{ route('account.orders.cancel', $order) }}" method="POST"
                                                           onsubmit="return confirm('Cancel order {{ $order->order_number }}? This cannot be undone.');">
                                                         @csrf
@@ -132,6 +146,10 @@
                                                             Cancel Order
                                                         </button>
                                                     </form>
+                                                @elseif($order->approval_status === 'rejected')
+                                                    <span class="text-xs sm:text-sm px-3 sm:px-4 py-2 border border-gray-300 text-gray-400 rounded cursor-not-allowed">
+                                                        Cancelled
+                                                    </span>
                                                 @endif
                                                 <div class="text-right">
                                                     <p class="text-xs text-text-2">Total</p>
@@ -198,7 +216,7 @@
                         </div>
 
                         <div class="flex items-center justify-end gap-5 sm:gap-8 pt-4 flex-wrap">
-                            <a href="{{ route('account') }}" class="text-sm sm:text-base">Cancel</a>
+                            <a href="{{ route('account.dashboard') }}" class="text-sm sm:text-base">Cancel</a>
                             <button type="submit" class="btn-primary !py-3 sm:!py-4 !px-8 sm:!px-12 text-sm sm:text-base">Save Changes</button>
                         </div>
                     </form>

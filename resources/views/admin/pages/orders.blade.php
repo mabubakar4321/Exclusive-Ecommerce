@@ -9,6 +9,11 @@
         'delivered' => ['bg'=>'#00B69B1A','text'=>'#00B69B'],
         'cancelled' => ['bg'=>'#EF38261A','text'=>'#EF3826'],
     ];
+    $approvalColors = [
+        'pending'   => ['bg'=>'#FFA7561A','text'=>'#C97B1C'],
+        'approved'  => ['bg'=>'#00B69B1A','text'=>'#00B69B'],
+        'rejected'  => ['bg'=>'#EF38261A','text'=>'#EF3826'],
+    ];
 @endphp
 
 <div class="flex items-center justify-between mb-4 sm:mb-6 flex-wrap gap-3 sm:gap-4">
@@ -50,7 +55,7 @@
 {{-- Orders table --}}
 <div class="bg-white rounded-xl shadow-admin-card border border-admin-border/50 overflow-hidden">
     <div class="overflow-x-auto admin-scroll">
-        <table class="w-full min-w-[1100px]">
+        <table class="w-full min-w-[1300px]">
             <thead>
                 <tr class="border-b border-admin-border bg-admin-bg text-admin-text-muted text-sm">
                     <th class="text-left font-semibold py-4 px-6">ORDER #</th>
@@ -58,8 +63,8 @@
                     <th class="text-left font-semibold py-4 px-6">ADDRESS</th>
                     <th class="text-left font-semibold py-4 px-6">ITEMS</th>
                     <th class="text-left font-semibold py-4 px-6">TOTAL</th>
-                    <th class="text-left font-semibold py-4 px-6">PAYMENT</th>
-                    <th class="text-left font-semibold py-4 px-6">DATE</th>
+                    <th class="text-left font-semibold py-4 px-6">PAYMENT METHOD</th>
+                    <th class="text-left font-semibold py-4 px-6">APPROVAL</th>
                     <th class="text-left font-semibold py-4 px-6">STATUS</th>
                     <th class="text-left font-semibold py-4 px-6">ACTIONS</th>
                 </tr>
@@ -89,47 +94,70 @@
                         <td class="py-4 px-6">{{ $order->items->sum('quantity') }}</td>
                         <td class="py-4 px-6 font-semibold">Rs {{ number_format($order->total, 0) }}</td>
                         <td class="py-4 px-6">
-                            <p class="capitalize">{{ str_replace('_', ' ', $order->payment_method) }}</p>
-                            <p class="text-xs text-admin-text-muted capitalize">{{ $order->payment_status }}</p>
-                            @if((float) $order->amount_paid > 0)
-                                <p class="text-xs text-green-600">Paid Rs {{ number_format($order->amount_paid, 0) }}</p>
-                            @endif
+                            <div class="text-sm">
+                                <p class="font-medium">{{ $order->paymentMethod?->account_type ?? ucfirst(str_replace('_', ' ', $order->payment_method)) }}</p>
+                                <p class="text-xs text-admin-text-muted">{{ $order->paymentMethod?->name ?? '—' }}</p>
+                            </div>
                         </td>
-                        <td class="py-4 px-6 text-xs">{{ $order->created_at->format('d M Y') }}<br><span class="text-admin-text-muted">{{ $order->created_at->format('h:i A') }}</span></td>
+                        <td class="py-4 px-6">
+                            @php
+                                $ac = $approvalColors[$order->approval_status] ?? ['bg'=>'#E0E4EC','text'=>'#202224'];
+                            @endphp
+                            <span class="badge capitalize" style="background:{{ $ac['bg'] }};color:{{ $ac['text'] }}">
+                                {{ $order->approval_status }}
+                            </span>
+                        </td>
                         <td class="py-4 px-6">
                             <span class="badge capitalize" style="background:{{ $c['bg'] }};color:{{ $c['text'] }}">
                                 {{ $statuses[$order->status] ?? $order->status }}
                             </span>
                         </td>
                         <td class="py-4 px-6">
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                @if($order->approval_status === 'pending')
+                                    <button type="button"
+                                            class="approve-btn text-xs px-2 py-1 rounded border border-admin-green text-admin-green hover:bg-admin-green hover:text-white transition"
+                                            data-order-id="{{ $order->id }}"
+                                            data-order-number="{{ $order->order_number }}">
+                                        Approve
+                                    </button>
+                                    <button type="button"
+                                            class="reject-btn text-xs px-2 py-1 rounded border border-admin-red text-admin-red hover:bg-admin-red hover:text-white transition"
+                                            data-order-id="{{ $order->id }}"
+                                            data-order-number="{{ $order->order_number }}">
+                                        Reject
+                                    </button>
+                                @elseif($order->approval_status === 'approved')
+                                    <span class="text-xs text-admin-green font-semibold">✓ Approved</span>
+                                @else
+                                    <span class="text-xs text-admin-red font-semibold">✗ Rejected</span>
+                                @endif
                                 @if(!$disableDeliver && $order->status !== 'delivered')
                                     @if($order->status !== 'verified')
                                         <form action="{{ route('admin.orders.status', $order) }}" method="POST" class="inline">
                                             @csrf
                                             @method('PATCH')
                                             <input type="hidden" name="status" value="verified">
-                                            <button type="submit" class="text-xs px-3 py-1.5 rounded border border-[#6226EF] text-[#6226EF] hover:bg-[#6226EF] hover:text-white transition">
-                                                Verify
+                                            <button type="submit" class="text-xs px-2 py-1 rounded border border-[#6226EF] text-[#6226EF] hover:bg-[#6226EF] hover:text-white transition">
+                                                Mark Processing
                                             </button>
                                         </form>
                                     @endif
-                                    <button type="button"
-                                            class="deliver-btn text-xs px-3 py-1.5 rounded border border-[#00B69B] text-[#00B69B] hover:bg-[#00B69B] hover:text-white transition"
-                                            data-order-id="{{ $order->id }}"
-                                            data-order-number="{{ $order->order_number }}"
-                                            data-order-total="{{ $order->total }}"
-                                            data-order-paid="{{ $order->amount_paid }}"
-                                            data-payment-method="{{ $order->payment_method }}"
-                                            data-action="{{ route('admin.orders.payment', $order) }}">
-                                        Deliver & Pay
-                                    </button>
+                                    <form action="{{ route('admin.orders.status', $order) }}" method="POST" class="inline"
+                                          onsubmit="return confirm('Mark {{ $order->order_number }} as delivered?');">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="delivered">
+                                        <button type="submit" class="text-xs px-2 py-1 rounded border border-[#00B69B] text-[#00B69B] hover:bg-[#00B69B] hover:text-white transition">
+                                            Mark Delivered
+                                        </button>
+                                    </form>
                                 @endif
                                 @if(!$disableCancel)
                                     <form action="{{ route('admin.orders.cancel', $order) }}" method="POST" class="inline"
                                           onsubmit="return confirm('Cancel {{ $order->order_number }}? Stock will be restored.');">
                                         @csrf
-                                        <button type="submit" class="text-xs px-3 py-1.5 rounded border border-admin-red text-admin-red hover:bg-admin-red hover:text-white transition">
+                                        <button type="submit" class="text-xs px-2 py-1 rounded border border-admin-red text-admin-red hover:bg-admin-red hover:text-white transition">
                                             Cancel
                                         </button>
                                     </form>
@@ -139,7 +167,7 @@
                     </tr>
                     {{-- Expandable details row --}}
                     <tr id="details-{{ $order->id }}" class="hidden bg-admin-bg border-b border-admin-border">
-                        <td colspan="9" class="px-6 py-5">
+                        <td colspan="10" class="px-6 py-5">
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                 <div>
                                     <h4 class="font-semibold mb-3 text-sm">Items</h4>
@@ -200,7 +228,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="text-center py-10 text-admin-text-muted">No orders match the current filter.</td></tr>
+                    <tr><td colspan="10" class="text-center py-10 text-admin-text-muted">No orders match the current filter.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -214,6 +242,63 @@
         <div>
             {{ $orders->onEachSide(1)->links() }}
         </div>
+    </div>
+</div>
+
+{{-- Approve Modal --}}
+<div id="approveBackdrop" class="fixed inset-0 bg-black/50 z-40 hidden"></div>
+<div id="approveModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-md">
+        <div class="flex items-center justify-between px-6 py-4 border-b border-admin-border">
+            <div>
+                <h3 class="text-lg font-semibold">Approve Order</h3>
+                <p class="text-xs text-admin-text-muted">Order <span id="approveOrderNumber" class="font-mono font-semibold"></span></p>
+            </div>
+        </div>
+        <form id="approveForm" method="POST" action="">
+            @csrf
+            <div class="p-6">
+                <p class="text-sm text-admin-text-muted mb-4">Are you sure you want to approve this order? The customer will be notified.</p>
+            </div>
+            <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-admin-border">
+                <button type="button" id="approveCancel" class="px-4 py-2 rounded border border-admin-border text-sm font-semibold text-admin-text hover:bg-admin-bg transition">
+                    Cancel
+                </button>
+                <button type="submit" class="px-4 py-2 rounded bg-admin-green text-white text-sm font-semibold hover:opacity-90 transition">
+                    Approve
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{-- Reject Modal --}}
+<div id="rejectBackdrop" class="fixed inset-0 bg-black/50 z-40 hidden"></div>
+<div id="rejectModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-md">
+        <div class="flex items-center justify-between px-6 py-4 border-b border-admin-border">
+            <div>
+                <h3 class="text-lg font-semibold">Reject Order</h3>
+                <p class="text-xs text-admin-text-muted">Order <span id="rejectOrderNumber" class="font-mono font-semibold"></span></p>
+            </div>
+        </div>
+        <form id="rejectForm" method="POST" action="">
+            @csrf
+            <div class="p-6 space-y-4">
+                <p class="text-sm text-admin-text-muted">Please provide a reason for rejecting this order.</p>
+                <textarea name="rejection_reason" required placeholder="Reason for rejection..." maxlength="1000"
+                          class="w-full border border-admin-border rounded-md px-4 py-3 text-sm focus:outline-none focus:border-admin-red resize-none"
+                          rows="4"></textarea>
+            </div>
+            <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-admin-border">
+                <button type="button" id="rejectCancel" class="px-4 py-2 rounded border border-admin-border text-sm font-semibold text-admin-text hover:bg-admin-bg transition">
+                    Cancel
+                </button>
+                <button type="submit" class="px-4 py-2 rounded bg-admin-red text-white text-sm font-semibold hover:opacity-90 transition">
+                    Reject
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -332,6 +417,81 @@
     document.getElementById('pmCancel').addEventListener('click', closeModal);
     backdrop.addEventListener('click', closeModal);
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+})();
+
+{{-- Approve/Reject modals --}}
+(function () {
+    const approveModal = document.getElementById('approveModal');
+    const rejectModal = document.getElementById('rejectModal');
+    const approveBackdrop = document.getElementById('approveBackdrop');
+    const rejectBackdrop = document.getElementById('rejectBackdrop');
+    const approveForm = document.getElementById('approveForm');
+    const rejectForm = document.getElementById('rejectForm');
+    let currentOrderId = null;
+
+    function openApproveModal(orderId, orderNumber) {
+        currentOrderId = orderId;
+        document.getElementById('approveOrderNumber').textContent = orderNumber;
+        approveForm.action = `/admin/orders/${orderId}/approve`;
+        approveModal.classList.remove('hidden');
+        approveModal.classList.add('flex');
+        approveBackdrop.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function openRejectModal(orderId, orderNumber) {
+        currentOrderId = orderId;
+        document.getElementById('rejectOrderNumber').textContent = orderNumber;
+        rejectForm.action = `/admin/orders/${orderId}/reject`;
+        rejectModal.classList.remove('hidden');
+        rejectModal.classList.add('flex');
+        rejectBackdrop.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeApproveModal() {
+        approveModal.classList.add('hidden');
+        approveModal.classList.remove('flex');
+        approveBackdrop.classList.add('hidden');
+        currentOrderId = null;
+        document.body.style.overflow = '';
+    }
+
+    function closeRejectModal() {
+        rejectModal.classList.add('hidden');
+        rejectModal.classList.remove('flex');
+        rejectBackdrop.classList.add('hidden');
+        rejectForm.reset();
+        currentOrderId = null;
+        document.body.style.overflow = '';
+    }
+
+    document.querySelectorAll('.approve-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const orderId = btn.dataset.orderId;
+            const orderNumber = btn.dataset.orderNumber;
+            openApproveModal(orderId, orderNumber);
+        });
+    });
+
+    document.querySelectorAll('.reject-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const orderId = btn.dataset.orderId;
+            const orderNumber = btn.dataset.orderNumber;
+            openRejectModal(orderId, orderNumber);
+        });
+    });
+
+    document.getElementById('approveCancel').addEventListener('click', closeApproveModal);
+    document.getElementById('rejectCancel').addEventListener('click', closeRejectModal);
+    approveBackdrop.addEventListener('click', closeApproveModal);
+    rejectBackdrop.addEventListener('click', closeRejectModal);
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            closeApproveModal();
+            closeRejectModal();
+        }
+    });
 })();
 </script>
 @endpush

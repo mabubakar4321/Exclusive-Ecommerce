@@ -83,11 +83,13 @@ class AuthController extends Controller
         // Check user role and redirect accordingly
         Auth::login($user);
 
-        if ($user->isAdmin()) {
+        if (
+            $user->isAdmin()
+        ) {
             return redirect()->route('admin.dashboard')->with('success', 'Welcome back, Admin!');
         }
 
-        return redirect()->route('account')->with('success', 'Welcome back!');
+        return redirect()->route('account.dashboard')->with('success', 'Welcome back!');
     }
 
     /**

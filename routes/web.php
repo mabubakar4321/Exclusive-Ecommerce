@@ -19,6 +19,9 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ProductsController;
 use App\Http\Controllers\Admin\CategoriesController;
 use App\Http\Controllers\Admin\PaymentsController;
+use App\Http\Controllers\Admin\OnlinePaymentsController;
+use App\Http\Controllers\Admin\PaymentMethodsController;
+use App\Http\Controllers\Admin\PaymentMethodTypesController;
 use App\Http\Controllers\Admin\OrdersController;
 use App\Http\Controllers\Admin\StockController;
 use App\Http\Controllers\Admin\CouponsController;
@@ -75,7 +78,7 @@ Route::get('/auth/google/callback', [GoogleAuthController::class, 'handleGoogleC
 
 // Account
 Route::middleware(['auth', 'user.only'])->group(function () {
-    Route::get('/account', [AccountController::class, 'index'])->name('account');
+    Route::get('/account', [AccountController::class, 'index'])->name('account.dashboard');
     Route::post('/account', [AccountController::class, 'update'])->name('account.update');
     Route::post('/account/orders/{order}/cancel', [AccountController::class, 'cancelOrder'])->name('account.orders.cancel');
 });
@@ -117,10 +120,31 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::delete('/categories/{category}', [CategoriesController::class, 'destroy'])->name('categories.destroy');
 
         Route::get('/payments',   [PaymentsController::class, 'index'])->name('payments');
+
+        // Payment with Card — orders paid via configured online payment methods
+        Route::get('/online-payments',                        [OnlinePaymentsController::class, 'index'])->name('online-payments');
+        Route::post('/online-payments/{order}/verify',        [OnlinePaymentsController::class, 'verify'])->name('online-payments.verify');
+        Route::post('/online-payments/{order}/reject',        [OnlinePaymentsController::class, 'reject'])->name('online-payments.reject');
+
+
+        // Payment methods (configurable)
+        Route::get('/payment-methods',                       [PaymentMethodsController::class, 'index'])->name('payment-methods');
+        Route::post('/payment-methods',                      [PaymentMethodsController::class, 'store'])->name('payment-methods.store');
+        Route::put('/payment-methods/{paymentMethod}',       [PaymentMethodsController::class, 'update'])->name('payment-methods.update');
+        Route::delete('/payment-methods/{paymentMethod}',    [PaymentMethodsController::class, 'destroy'])->name('payment-methods.destroy');
+
+        // Payment method types (admin-managed)
+        Route::get('/payment-method-types',                            [PaymentMethodTypesController::class, 'index'])->name('payment-method-types');
+        Route::post('/payment-method-types',                           [PaymentMethodTypesController::class, 'store'])->name('payment-method-types.store');
+        Route::put('/payment-method-types/{paymentMethodType}',        [PaymentMethodTypesController::class, 'update'])->name('payment-method-types.update');
+        Route::delete('/payment-method-types/{paymentMethodType}',     [PaymentMethodTypesController::class, 'destroy'])->name('payment-method-types.destroy');
+
         Route::get('/orders',                         [OrdersController::class, 'index'])->name('orders');
         Route::patch('/orders/{order}/status',        [OrdersController::class, 'updateStatus'])->name('orders.status');
         Route::post('/orders/{order}/cancel',         [OrdersController::class, 'cancel'])->name('orders.cancel');
         Route::post('/orders/{order}/payment',        [OrdersController::class, 'recordPayment'])->name('orders.payment');
+        Route::post('/orders/{order}/approve',        [OrdersController::class, 'approve'])->name('orders.approve');
+        Route::post('/orders/{order}/reject',         [OrdersController::class, 'reject'])->name('orders.reject');
         Route::get('/stock',      [StockController::class, 'index'])->name('stock');
 
         // Coupons

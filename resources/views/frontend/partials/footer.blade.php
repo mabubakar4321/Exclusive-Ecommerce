@@ -52,7 +52,7 @@
             <div>
                 <h3 class="text-lg font-semibold mb-5">Account</h3>
                 <ul class="space-y-3 text-sm text-white/80">
-                    <li><a href="{{ route('account') }}"  class="link-hover">My Account</a></li>
+                    <li><a href="{{ route('account.dashboard') }}"  class="link-hover">My Account</a></li>
                     <li><a href="{{ route('login') }}"    class="link-hover">Login / Register</a></li>
                     <li><a href="{{ route('cart') }}"     class="link-hover">Cart</a></li>
                     <li><a href="{{ route('wishlist') }}" class="link-hover">Wishlist</a></li>

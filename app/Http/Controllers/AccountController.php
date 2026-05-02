@@ -15,7 +15,7 @@ class AccountController extends Controller
     {
         $user   = $request->user();
         $tab    = $request->query('tab', 'profile');
-        $orders = $user->orders()->with('items')->get();
+        $orders = $user->orders()->with(['items', 'paymentMethod'])->get();
 
         return view('frontend.account.dashboard', compact('user', 'orders', 'tab'));
     }
@@ -65,8 +65,8 @@ class AccountController extends Controller
             abort(403);
         }
 
-        if ($order->status !== 'pending') {
-            return back()->with('error', 'Only pending orders can be cancelled.');
+        if ($order->status !== 'pending' || $order->approval_status !== 'pending') {
+            return back()->with('error', 'Only pending orders that are awaiting approval can be cancelled.');
         }
 
         DB::transaction(function () use ($order) {

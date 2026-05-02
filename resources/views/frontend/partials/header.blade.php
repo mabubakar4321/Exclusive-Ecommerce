@@ -100,11 +100,11 @@
                         </svg>
                     </button>
                     <div class="absolute right-0 top-full mt-2 w-56 bg-black/40 backdrop-blur-lg rounded-md shadow-lg p-4 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition z-50">
-                        <a href="{{ route('account') }}" class="flex items-center gap-3 text-white text-sm py-2 hover:opacity-80">
+                        <a href="{{ route('account.dashboard') }}" class="flex items-center gap-3 text-white text-sm py-2 hover:opacity-80">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" stroke-width="1.5"/><path stroke-width="1.5" d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
                             Manage My Account
                         </a>
-                        <a href="{{ route('account', ['tab' => 'orders']) }}" class="flex items-center gap-3 text-white text-sm py-2 hover:opacity-80">
+                        <a href="{{ route('account.dashboard', ['tab' => 'orders']) }}" class="flex items-center gap-3 text-white text-sm py-2 hover:opacity-80">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.5" d="M3 5h18l-2 12H5L3 5Zm5 16a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm9 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>
                             My Orders
                         </a>
@@ -150,8 +150,8 @@
         <a href="{{ route('contact') }}" class="block px-5 py-3 text-base link-hover {{ $currentRoute === 'contact' ? 'text-exclusive-red font-semibold' : '' }}">Contact</a>
         <a href="{{ route('about') }}" class="block px-5 py-3 text-base link-hover {{ $currentRoute === 'about' ? 'text-exclusive-red font-semibold' : '' }}">About</a>
         @if($isAuth)
-            <a href="{{ route('account') }}" class="block px-5 py-3 text-base link-hover">My Account</a>
-            <a href="{{ route('account', ['tab' => 'orders']) }}" class="block px-5 py-3 text-base link-hover">My Orders</a>
+            <a href="{{ route('account.dashboard') }}" class="block px-5 py-3 text-base link-hover">My Account</a>
+            <a href="{{ route('account.dashboard', ['tab' => 'orders']) }}" class="block px-5 py-3 text-base link-hover">My Orders</a>
             <a href="{{ route('logout') }}" class="block px-5 py-3 text-base link-hover">Logout</a>
         @else
             <a href="{{ route('login') }}" class="block px-5 py-3 text-base link-hover">Login</a>
